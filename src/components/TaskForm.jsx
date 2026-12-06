@@ -101,7 +101,7 @@ export default function TaskForm({ semesterId, subjects, initialData, onSubmit, 
   const handleSubtaskAdd = () => {
     setFormData(prev => ({
       ...prev,
-      subtasks: [...prev.subtasks, { id: Date.now(), titulo: '', done: false }]
+      subtasks: [...prev.subtasks, { id: crypto.randomUUID(), titulo: '', done: false }]
     }))
   }
 
