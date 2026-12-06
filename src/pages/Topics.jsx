@@ -128,6 +128,14 @@ export default function Topics() {
   // Get topics without period (General)
   const generalTopics = topics?.filter(t => !t.evaluation_period_id) || []
 
+  if (!subjects) {
+    return (
+      <div className="text-center py-12 text-gray-500 dark:text-[var(--dm-text-muted)]">
+        <p>Cargando...</p>
+      </div>
+    )
+  }
+
   const selectedSubject = subjects.find(s => s.id === selectedSubjectId)
   const periodsWithStudyPlan = getPeriodsWithStudyPlan()
   
@@ -148,7 +156,7 @@ export default function Topics() {
     return dateA - dateB
   })
 
-  if (!subjects || subjects.length === 0) {
+  if (subjects.length === 0) {
     return (
       <div className="text-center py-12 text-gray-500 dark:text-[var(--dm-text-muted)]">
         <p>No hay materias. Crea tu primera materia para poder gestionar temas.</p>

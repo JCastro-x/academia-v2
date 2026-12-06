@@ -60,7 +60,7 @@ export default function TaskDetailsModal({ task, subject, onClose, onToggleSubta
 
   const handleAddSubtask = () => {
     if (!newSubtask.trim()) return
-    const updatedSubtasks = [...(currentTask.subtasks || []), { id: Date.now().toString(), titulo: newSubtask, done: false }]
+    const updatedSubtasks = [...(currentTask.subtasks || []), { id: crypto.randomUUID(), titulo: newSubtask, done: false }]
     setCurrentTask({ ...currentTask, subtasks: updatedSubtasks })
     onUpdateTask(currentTask.id, { subtasks: updatedSubtasks })
     setNewSubtask('')
