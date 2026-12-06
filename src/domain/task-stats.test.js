@@ -7,7 +7,7 @@ import {
   diffDays,
   truncateToDate,
   countWorkDays,
-  countWorkDaysExcludingEnd,
+  jsDayToAcademiaDay,
   baseTimeStats,
   statusFromProgress,
   computeCantidadStats,
@@ -15,6 +15,7 @@ import {
   getTaskStats,
   daysRemainingLabel,
   getDueRemainingLabel,
+  dueRemainingSummary,
 } from './task-stats.js'
 
 describe('task-stats', () => {
@@ -264,9 +265,9 @@ describe('task-stats', () => {
 
       const stats = computeCantidadStats(task)
       expect(stats.doneToday).toBe(0)
-      expect(stats.baseDiaria).toBe(7) // ceil(40/6) = 7
-      expect(stats.paceReal).toBe(7) // Should use baseDiaria, not recalculate with -1
-      expect(stats.status).toBe('onattention') // 7 = onattention, not critical
+      expect(stats.baseDiaria).toBe(6) // ceil(40/7) = 6 (due day counts as a work day)
+      expect(stats.paceReal).toBe(6) // Should use baseDiaria, not recalculate with -1
+      expect(stats.status).toBe('onattention') // 6 = onattention, not critical
     })
 
     it('BUG 2 fix test: piecewise paceReal - doneToday < metaHoyOriginal should keep baseDiaria', () => {
@@ -288,8 +289,8 @@ describe('task-stats', () => {
 
       const stats = computeCantidadStats(task)
       expect(stats.doneToday).toBe(5)
-      expect(stats.baseDiaria).toBe(7) // ceil(40/6) = 7 (constante durante el día)
-      expect(stats.paceReal).toBe(7) // Should use baseDiaria, not recalculate with -1
+      expect(stats.baseDiaria).toBe(6) // ceil(40/7) = 6 (constante durante el día)
+      expect(stats.paceReal).toBe(6) // Should use baseDiaria, not recalculate with -1
       expect(stats.status).toBe('onattention') // Should still be onattention
     })
 
@@ -312,7 +313,7 @@ describe('task-stats', () => {
 
       const stats = computeCantidadStats(task)
       expect(stats.doneToday).toBe(7)
-      expect(stats.baseDiaria).toBe(7) // ceil(40/6) = 7 (constante durante el día)
+      expect(stats.baseDiaria).toBe(6) // ceil(40/7) = 6 (constante durante el día)
       expect(stats.paceReal).toBeGreaterThan(0) // Should use live formula with -1
       // Note: paceReal might be higher than baseDiaria initially because denominator is smaller
       // but it will decrease as remaining decreases
@@ -543,36 +544,25 @@ describe('task-stats', () => {
       expect(stats2.paceReal).toBeGreaterThanOrEqual(stats1.paceReal - 1) // Should not improve much
     })
 
-    it('should exclude weekend days from workDaysRemaining when work_days excludes weekend', () => {
-      // Monday Jan 1, 2024 to Friday Jan 5, 2024 with work_days [1,2,3,4,5] (no weekend)
-      const start = '2024-01-01' // Monday
-      const end = '2024-01-05' // Friday
-      const workDays = [1, 2, 3, 4, 5] // Monday to Friday only
-      
-      const count = countWorkDaysExcludingEnd(start, end, workDays)
-      expect(count).toBe(4) // Monday, Tuesday, Wednesday, Thursday (Friday excluded by end date)
+    it('countWorkDays incluye el día de entrega si es hábil', () => {
+      // Monday Jan 1, 2024 to Friday Jan 5, 2024 with work_days [1,2,3,4,5]
+      // Rango inclusivo: Monday, Tuesday, Wednesday, Thursday, Friday = 5
+      const count = countWorkDays('2024-01-01', '2024-01-05', [1, 2, 3, 4, 5])
+      expect(count).toBe(5)
     })
 
-    it('should exclude weekend days from workDaysRemaining when weekend is in range', () => {
-      // Friday Jan 5, 2024 to Monday Jan 8, 2024 with work_days [1,2,3,4,5] (no weekend)
-      const start = '2024-01-05' // Friday
-      const end = '2024-01-08' // Monday
-      const workDays = [1, 2, 3, 4, 5] // Monday to Friday only
-      
-      const count = countWorkDaysExcludingEnd(start, end, workDays)
-      expect(count).toBe(1) // Only Friday (Saturday, Sunday excluded, Monday excluded by end date)
+    it('countWorkDays excluye fin de semana dentro del rango', () => {
+      // Friday Jan 5, 2024 to Monday Jan 8, 2024 with work_days [1,2,3,4,5]
+      // Viernes y lunes cuentan; sábado y domingo no = 2
+      const count = countWorkDays('2024-01-05', '2024-01-08', [1, 2, 3, 4, 5])
+      expect(count).toBe(2)
     })
 
-    it('should exclude due date from workDaysRemaining', () => {
-      // Monday Jan 1, 2024 to Thursday Jan 4, 2024
-      // With work_days [1,2,3,4,5], available work days should be: Monday, Tuesday, Wednesday = 3
-      // Thursday (due date) should be excluded
-      const start = '2024-01-01' // Monday
-      const end = '2024-01-04' // Thursday (due date)
-      const workDays = [1, 2, 3, 4, 5]
-      
-      const count = countWorkDaysExcludingEnd(start, end, workDays)
-      expect(count).toBe(3) // Monday, Tuesday, Wednesday (Thursday excluded)
+    it('countWorkDays no cuenta el día de entrega si no es hábil', () => {
+      // Monday Jan 1, 2024 to Saturday Jan 6, 2024
+      // Hábitos: Mon-Fri = 5; el sábado de entrega no suma
+      const count = countWorkDays('2024-01-01', '2024-01-06', [1, 2, 3, 4, 5])
+      expect(count).toBe(5)
     })
   })
 
@@ -689,86 +679,87 @@ describe('task-stats', () => {
       expect(stats.daysTotal).toBe(8) // 8 work days (Mon-Fri for 2 weeks)
     })
 
+    // Los tests de metaHoyRestante usan todayOverride con un lunes fijo
+    // (2024-01-01) para que sean deterministas sin importar el día real.
+    const MONDAY = '2024-01-01'
+
     it('calcula metaHoyRestante cuando no hay avance hoy', () => {
-      const today = todayStr()
       const task = {
         tipo: 'cantidad',
         total_units: 100,
         work_days: [1, 2, 3, 4, 5],
         log: {},
-        created_at: `${today}T00:00:00.000Z`,
-        due: `${today}T23:59:59.000Z`,
+        created_at: `${MONDAY}T00:00:00.000Z`,
+        due: `${MONDAY}T23:59:59.000Z`,
       }
 
-      const stats = computeCantidadStats(task)
+      const stats = computeCantidadStats(task, MONDAY)
 
       expect(stats.doneToday).toBe(0)
+      expect(stats.isTodayWorkDay).toBe(true)
       expect(stats.metaHoyRestante).toBe(stats.necesitasHoy)
       expect(stats.metaHoyRestante).toBeGreaterThan(0)
     })
 
     it('devuelve cero cuando la meta de hoy ya fue completada', () => {
-      const today = todayStr()
       const task = {
         tipo: 'cantidad',
         total_units: 100,
         work_days: [1, 2, 3, 4, 5],
         log: {},
-        created_at: `${today}T00:00:00.000Z`,
-        due: `${today}T23:59:59.000Z`,
+        created_at: `${MONDAY}T00:00:00.000Z`,
+        due: `${MONDAY}T23:59:59.000Z`,
       }
 
-      const initialStats = computeCantidadStats(task)
+      const initialStats = computeCantidadStats(task, MONDAY)
       const completedTask = {
         ...task,
-        log: { [today]: initialStats.necesitasHoy },
+        log: { [MONDAY]: initialStats.necesitasHoy },
       }
-      const stats = computeCantidadStats(completedTask)
+      const stats = computeCantidadStats(completedTask, MONDAY)
 
       expect(stats.doneToday).toBe(initialStats.necesitasHoy)
       expect(stats.metaHoyRestante).toBe(0)
     })
 
     it('nunca devuelve una metaHoyRestante negativa', () => {
-      const today = todayStr()
       const task = {
         tipo: 'cantidad',
         total_units: 100,
         work_days: [1, 2, 3, 4, 5],
         log: {},
-        created_at: `${today}T00:00:00.000Z`,
-        due: `${today}T23:59:59.000Z`,
+        created_at: `${MONDAY}T00:00:00.000Z`,
+        due: `${MONDAY}T23:59:59.000Z`,
       }
 
-      const initialStats = computeCantidadStats(task)
+      const initialStats = computeCantidadStats(task, MONDAY)
       const completedTask = {
         ...task,
-        log: { [today]: initialStats.necesitasHoy + 10 },
+        log: { [MONDAY]: initialStats.necesitasHoy + 10 },
       }
-      const stats = computeCantidadStats(completedTask)
+      const stats = computeCantidadStats(completedTask, MONDAY)
 
       expect(stats.metaHoyRestante).toBe(0)
       expect(stats.metaHoyRestante).toBeGreaterThanOrEqual(0)
     })
 
     it('resta el avance de hoy de la meta necesaria', () => {
-      const today = todayStr()
       const task = {
         tipo: 'cantidad',
         total_units: 100,
         work_days: [1, 2, 3, 4, 5],
         log: {},
-        created_at: `${today}T00:00:00.000Z`,
-        due: `${today}T23:59:59.000Z`,
+        created_at: `${MONDAY}T00:00:00.000Z`,
+        due: `${MONDAY}T23:59:59.000Z`,
       }
 
-      const initialStats = computeCantidadStats(task)
+      const initialStats = computeCantidadStats(task, MONDAY)
       const doneToday = Math.max(0, initialStats.necesitasHoy - 3)
       const partialTask = {
         ...task,
-        log: { [today]: doneToday },
+        log: { [MONDAY]: doneToday },
       }
-      const stats = computeCantidadStats(partialTask)
+      const stats = computeCantidadStats(partialTask, MONDAY)
 
       // metaHoyRestante debe ser baseDiaria - doneToday (no necesitasHoy - doneToday)
       expect(stats.metaHoyRestante).toBe(
@@ -979,6 +970,237 @@ describe('task-stats', () => {
       // Note: daysRemainingDisplay is now 1 due to workDaysRemaining calculation
       // The function uses dayDiff = 1 logic for "Vence mañana"
       expect(getDueRemainingLabel(task, stats)).toBe('1 día restantes')
+    })
+  })
+
+  describe('casos de progreso diario', () => {
+    it('jsDayToAcademiaDay convierte getDay() a la convención 1=Lun..7=Dom', () => {
+      expect(jsDayToAcademiaDay(0)).toBe(7) // Domingo
+      expect(jsDayToAcademiaDay(1)).toBe(1) // Lunes
+      expect(jsDayToAcademiaDay(6)).toBe(6) // Sábado
+    })
+
+    it('sábado con avance: meta normal con etiqueta descanso y el avance cuenta como adelanto', () => {
+      // Caso real: hoy sábado 2026-12-05, entrega sábado 2026-12-12, L-V.
+      // 84 unidades, 9 hechas (7 hoy + 2 antes), quedan 75.
+      const SATURDAY = '2026-12-05'
+      const task = {
+        tipo: 'cantidad',
+        total_units: 84,
+        work_days: [1, 2, 3, 4, 5],
+        log: { '2026-12-04': 2, '2026-12-05': 7 },
+        created_at: '2026-12-01T00:00:00.000Z',
+        due: '2026-12-12',
+      }
+
+      const stats = computeCantidadStats(task, SATURDAY)
+
+      expect(stats.isTodayWorkDay).toBe(false)
+      expect(stats.doneToday).toBe(7)
+      expect(stats.totalDone).toBe(9)
+      expect(stats.remaining).toBe(75) // el avance del sábado sí cuenta
+      // Días hábiles: lun 7 - vie 11 dic = 5 (hoy sábado y entrega sábado no cuentan)
+      expect(stats.daysRemainingDisplay).toBe(5)
+      expect(stats.daysLeftCalendar).toBe(7)
+      // Cuota: ceil(82 / 5) = 17 (al iniciar el día quedaban 82 por hacer)
+      expect(stats.baseDiaria).toBe(17)
+      expect(stats.metaHoy).toBe(17)
+      // En descanso la meta se muestra normal: cuota - hecho hoy = 17 - 7 = 10
+      expect(stats.metaHoyRestante).toBe(10)
+      expect(stats.necesitasHoy).toBe(15) // ceil(75 / 5)
+      expect(stats.recomendado).toBe(20) // ceil(17 * 1.15)
+      expect(stats.recomendadoRestante).toBe(13) // min(20 - 7, 75)
+      // Ritmo hacia adelante: ceil(75 / 5) = 15 (número real)
+      expect(stats.paceReal).toBe(15)
+      // Pero en día de descanso el badge se limita a "Atención", no "Crítico"
+      expect(stats.status).toBe('onattention')
+      // Resumen unificado tarjeta/modal
+      expect(dueRemainingSummary(task, stats)).toBe('Faltan 7 días · 5 días hábiles')
+    })
+
+    it('hacer el doble de la meta mejora el estado (carga de mañana)', () => {
+      // Lunes 2024-01-01, entrega viernes 2024-01-05, L-V -> 5 días hábiles.
+      // 40 unidades -> baseDiaria = 8. Con 16 hoy (el doble) la carga de
+      // mañana baja: paceReal = ceil(24 / 4) = 6 -> "Atención" (antes "Crítico").
+      const MONDAY = '2024-01-01'
+      const base = {
+        tipo: 'cantidad',
+        total_units: 40,
+        work_days: [1, 2, 3, 4, 5],
+        created_at: `${MONDAY}T00:00:00.000Z`,
+        due: '2024-01-05',
+      }
+
+      const sinAvance = computeCantidadStats(base, MONDAY)
+      expect(sinAvance.baseDiaria).toBe(8)
+      expect(sinAvance.paceReal).toBe(8)
+      expect(sinAvance.status).toBe('critical')
+
+      const conDoble = computeCantidadStats({ ...base, log: { [MONDAY]: 16 } }, MONDAY)
+      expect(conDoble.doneToday).toBe(16)
+      expect(conDoble.remaining).toBe(24)
+      // doneToday >= baseDiaria -> se evalúa la carga de mañana: 24 / 4 hábiles
+      expect(conDoble.paceReal).toBe(6)
+      expect(conDoble.status).toBe('onattention')
+    })
+
+    it('deshacer con - devuelve el estado a como estaba', () => {
+      // Mismo escenario: log 16 (doble) vs log 8 (justo la cuota). Al deshacer
+      // unidades, remaining sube y paceReal vuelve a la cuota -> empeora.
+      const MONDAY = '2024-01-01'
+      const base = {
+        tipo: 'cantidad',
+        total_units: 40,
+        work_days: [1, 2, 3, 4, 5],
+        created_at: `${MONDAY}T00:00:00.000Z`,
+        due: '2024-01-05',
+      }
+
+      const conDoble = computeCantidadStats({ ...base, log: { [MONDAY]: 16 } }, MONDAY)
+      const soloCuota = computeCantidadStats({ ...base, log: { [MONDAY]: 8 } }, MONDAY)
+
+      expect(conDoble.paceReal).toBe(6)
+      expect(conDoble.status).toBe('onattention')
+
+      // Undo: quedan solo 8 -> remaining 32, paceReal = ceil(32/4) = 8
+      expect(soloCuota.paceReal).toBe(8)
+      expect(soloCuota.status).toBe('critical')
+      expect(soloCuota.paceReal).toBeGreaterThan(conDoble.paceReal)
+    })
+
+    it('domingo de descanso: 49/84 con 41 hoy da paceReal 7 y status onattention', () => {
+      // Caso real: domingo 2026-12-06, entrega sábado 2026-12-12, L-V.
+      // 84 unidades, 49 hechas (41 hoy), quedan 35. 5 días hábiles: lun 7 - vie 11.
+      const task = {
+        tipo: 'cantidad',
+        total_units: 84,
+        work_days: [1, 2, 3, 4, 5],
+        log: { '2026-12-04': 8, '2026-12-06': 41 },
+        created_at: '2026-12-01T00:00:00.000Z',
+        due: '2026-12-12',
+      }
+
+      const stats = computeCantidadStats(task, '2026-12-06')
+
+      expect(stats.isTodayWorkDay).toBe(false)
+      expect(stats.remaining).toBe(35)
+      expect(stats.daysRemainingDisplay).toBe(5)
+      // En descanso: paceReal = ceil(35 / 5) = 7 -> "Atención" sin necesidad del tope
+      expect(stats.paceReal).toBe(7)
+      expect(stats.status).toBe('onattention')
+      // Superó la cuota del día: meta y recomendado en 0 (✅ / 🔥 en UI)
+      expect(stats.metaHoyRestante).toBe(0)
+      expect(stats.recomendadoRestante).toBe(0)
+    })
+
+    it('el mismo caso en lunes da paceReal 9 y status critical (contraste documentado)', () => {
+      // Misma tarea y mismo avance, pero "hoy" es lunes 2026-12-07 (hábil).
+      // doneToday=41 >= baseDiaria=16 -> fórmula live: ceil(35 / (5-1)) = 9 -> Crítico.
+      const task = {
+        tipo: 'cantidad',
+        total_units: 84,
+        work_days: [1, 2, 3, 4, 5],
+        log: { '2026-12-05': 8, '2026-12-07': 41 },
+        created_at: '2026-12-01T00:00:00.000Z',
+        due: '2026-12-12',
+      }
+
+      const stats = computeCantidadStats(task, '2026-12-07')
+
+      expect(stats.isTodayWorkDay).toBe(true)
+      expect(stats.baseDiaria).toBe(16) // ceil(76/5), al iniciar quedaban 76
+      expect(stats.paceReal).toBe(9) // ceil(35/4)
+      expect(stats.status).toBe('critical') // día hábil: sin tope de descanso
+    })
+
+    it('el mismo escenario en día hábil sí muestra Crítico (el tope solo aplica en descanso)', () => {
+      // Lunes 2024-01-01, entrega viernes 2024-01-05, L-V: 5 días hábiles.
+      // 85 unidades, 10 hechas hoy -> quedan 75, cuota 17, ritmo 17 -> crítico.
+      const task = {
+        tipo: 'cantidad',
+        total_units: 85,
+        work_days: [1, 2, 3, 4, 5],
+        log: { '2024-01-01': 10 },
+        created_at: '2024-01-01T00:00:00.000Z',
+        due: '2024-01-05',
+      }
+      const stats = computeCantidadStats(task, '2024-01-01')
+
+      expect(stats.isTodayWorkDay).toBe(true)
+      expect(stats.paceReal).toBe(17)
+      expect(stats.status).toBe('critical')
+    })
+
+    it('el día de entrega cuenta como día hábil si es laborable', () => {
+      // Lunes 2024-01-01, entrega viernes 2024-01-05, L-V -> 5 días hábiles
+      const task = {
+        tipo: 'cantidad',
+        total_units: 50,
+        work_days: [1, 2, 3, 4, 5],
+        log: {},
+        created_at: '2024-01-01T00:00:00.000Z',
+        due: '2024-01-05',
+      }
+      const stats = computeCantidadStats(task, '2024-01-01')
+      expect(stats.daysRemainingDisplay).toBe(5)
+      expect(stats.daysLeftCalendar).toBe(4)
+      expect(dueRemainingSummary(task, stats)).toBe('Faltan 4 días · 5 días hábiles')
+    })
+
+    it('el día de entrega NO cuenta si no es laborable', () => {
+      // Lunes 2024-01-01, entrega sábado 2024-01-06, L-V -> sigue siendo 5 (L-V)
+      const task = {
+        tipo: 'cantidad',
+        total_units: 50,
+        work_days: [1, 2, 3, 4, 5],
+        log: {},
+        created_at: '2024-01-01T00:00:00.000Z',
+        due: '2024-01-06',
+      }
+      const stats = computeCantidadStats(task, '2024-01-01')
+      expect(stats.daysRemainingDisplay).toBe(5)
+      expect(stats.daysLeftCalendar).toBe(5)
+      expect(dueRemainingSummary(task, stats)).toBe('Faltan 5 días · 5 días hábiles')
+    })
+
+    it('avance parcial durante el día: metaHoyRestante baja, la cuota del día no cambia', () => {
+      const MONDAY = '2024-01-01'
+      const base = {
+        tipo: 'cantidad',
+        total_units: 50,
+        work_days: [1, 2, 3, 4, 5],
+        log: {},
+        created_at: `${MONDAY}T00:00:00.000Z`,
+        due: '2024-01-05', // viernes -> 5 días hábiles
+      }
+
+      const before = computeCantidadStats(base, MONDAY)
+      expect(before.baseDiaria).toBe(10) // ceil(50/5)
+      expect(before.metaHoyRestante).toBe(10)
+
+      const after = computeCantidadStats({ ...base, log: { [MONDAY]: 4 } }, MONDAY)
+      expect(after.baseDiaria).toBe(10) // cuota del día constante
+      expect(after.doneToday).toBe(4)
+      expect(after.metaHoyRestante).toBe(6) // 10 - 4
+      expect(after.remaining).toBe(46)
+    })
+
+    it('tarea vencida: isOverdue, status overdue y metaHoyRestante = lo pendiente', () => {
+      const task = {
+        tipo: 'cantidad',
+        total_units: 50,
+        work_days: [1, 2, 3, 4, 5],
+        log: { '2024-01-02': 10 },
+        created_at: '2024-01-01T00:00:00.000Z',
+        due: '2024-01-05', // viernes, ya pasó
+      }
+      const stats = computeCantidadStats(task, '2024-01-10') // miércoles siguiente
+
+      expect(stats.isOverdue).toBe(true)
+      expect(stats.status).toBe('overdue')
+      expect(stats.remaining).toBe(40)
+      expect(stats.metaHoyRestante).toBe(40)
+      expect(dueRemainingSummary(task, stats)).toBe('Venció')
     })
   })
 })

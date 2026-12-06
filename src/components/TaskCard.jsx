@@ -1,6 +1,6 @@
 import { motion } from 'framer-motion'
 import { forwardRef } from 'react'
-import { getTaskStats, getDueRemainingLabel, todayStr } from '../domain/task-stats.js'
+import { getTaskStats, dueRemainingSummary, todayStr } from '../domain/task-stats.js'
 import { useIncrementTaskLogUnit } from '../features/tasks/hooks.js'
 
 const TaskCard = forwardRef(({ task, subject, onToggleDone, onEdit, onDelete, onTogglePin, onViewDetails }, ref) => {
@@ -58,18 +58,9 @@ const TaskCard = forwardRef(({ task, subject, onToggleDone, onEdit, onDelete, on
   const showStatusBadge = task.tipo === 'cantidad' && task.total_units > 0
   const badgeConfig = showStatusBadge ? (statusBadgeConfig[stats.status] || statusBadgeConfig.notstarted) : null
 
-  const formatDate = (dateString) => {
-    if (!dateString) return 'Sin fecha'
-    const date = new Date(dateString)
-    return date.toLocaleDateString('es-ES', { 
-      month: 'short', 
-      day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-  }
-
-  const isOverdue = task.due && new Date(task.due) < new Date() && !task.done
+  const isOverdue = !task.done && stats.isOverdue
+  // "Descanso" solo en día no laborable y sin urgencia (no vencida ni completada)
+  const isRestDay = !stats.isTodayWorkDay && !stats.isDone && !stats.isOverdue
 
   return (
     <motion.div
@@ -118,7 +109,7 @@ const TaskCard = forwardRef(({ task, subject, onToggleDone, onEdit, onDelete, on
               {task.prioridad}
             </span>
             <span className={`text-gray-600 dark:text-[var(--dm-text-muted)] ${isOverdue ? 'text-red-600 font-medium dark:text-red-400' : ''}`}>
-              {getDueRemainingLabel(task, stats)}
+              {dueRemainingSummary(task, stats)}
             </span>
           </div>
 
@@ -129,7 +120,7 @@ const TaskCard = forwardRef(({ task, subject, onToggleDone, onEdit, onDelete, on
             )}
             {showLogControls && (
               <div className="mt-1">
-                <span>Meta hoy: <strong>{stats.metaHoyRestante === 0 ? '✅' : stats.metaHoyRestante}</strong> • Recomendado: <strong>{stats.recomendadoRestante === 0 ? '🔥' : stats.recomendadoRestante}</strong></span>
+                <span>Meta hoy: <strong>{stats.metaHoyRestante === 0 ? '✅' : stats.metaHoyRestante}</strong>{isRestDay && <span className="ml-1 text-[10px] font-normal text-gray-400 dark:text-[var(--dm-text-muted)]">Descanso · opcional</span>} • Recomendado: <strong>{stats.recomendadoRestante === 0 ? '🔥' : stats.recomendadoRestante}</strong></span>
               </div>
             )}
             {showLogControls && (

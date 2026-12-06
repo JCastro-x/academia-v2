@@ -1,8 +1,7 @@
 import { useState, useEffect } from 'react'
 import { motion, AnimatePresence } from 'framer-motion'
-import { getTaskStats, todayStr } from '../domain/task-stats.js'
+import { getTaskStats, dueRemainingSummary, parseDate, todayStr } from '../domain/task-stats.js'
 import { useIncrementTaskLogUnit } from '../features/tasks/hooks.js'
-import { useUIStore } from '../stores/ui.store.js'
 
 export default function TaskDetailsModal({ task, subject, onClose, onToggleSubtask, onUpdateTask, onToggleDone }) {
   const [newSubtask, setNewSubtask] = useState('')
@@ -10,7 +9,6 @@ export default function TaskDetailsModal({ task, subject, onClose, onToggleSubta
   const [currentLog, setCurrentLog] = useState(task.log || {})
   
   const incrementLog = useIncrementTaskLogUnit()
-  const { workingDays } = useUIStore()
   const today = todayStr()
   const log = currentLog
   const currentValue = Number(log[today]) || 0
@@ -20,9 +18,11 @@ export default function TaskDetailsModal({ task, subject, onClose, onToggleSubta
   
   // Recalculate stats based on current log
   const stats = getTaskStats({ ...currentTask, log: currentLog })
-  const remaining = Math.max(0, totalUnits - totalDone)
-  const metaHoy = stats.metaHoy || 0
+  const remaining = stats.remaining
+  // "Meta hoy" = cuota que falta por hacer hoy (misma semántica que la tarjeta)
+  const metaHoyRestante = stats.metaHoyRestante || 0
   const recomendadoRestante = stats.recomendadoRestante || 0
+  const isRestDay = !stats.isTodayWorkDay && !stats.isDone && !stats.isOverdue
 
   // Update local state when task prop changes
   useEffect(() => {
@@ -46,51 +46,16 @@ export default function TaskDetailsModal({ task, subject, onClose, onToggleSubta
     }
   }, [currentLog, currentTask])
 
-  const formatDate = (dateString) => {
+  const formatDueDate = (dateString) => {
     if (!dateString) return 'Sin fecha'
-    const date = new Date(dateString)
+    const date = parseDate(dateString)
+    if (!date) return dateString
     return date.toLocaleDateString('es-ES', {
-      month: 'short',
+      weekday: 'short',
       day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
+      month: 'short',
+      year: 'numeric',
     })
-  }
-
-  const calculateDaysRemaining = (dateString) => {
-    if (!dateString) return null
-    const dueDate = new Date(dateString)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    dueDate.setHours(0, 0, 0, 0)
-    
-    const diffTime = dueDate - today
-    const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24))
-    
-    // No contar la fecha de entrega
-    return diffDays > 0 ? diffDays - 1 : diffDays
-  }
-
-  const calculateWorkingDaysRemaining = (dateString) => {
-    if (!dateString) return null
-    const dueDate = new Date(dateString)
-    const today = new Date()
-    today.setHours(0, 0, 0, 0)
-    dueDate.setHours(0, 0, 0, 0)
-    
-    let workingDaysCount = 0
-    let currentDate = new Date(today)
-    
-    // Iterar desde hoy hasta la fecha de entrega (sin incluir la fecha de entrega)
-    while (currentDate < dueDate) {
-      const dayOfWeek = currentDate.getDay()
-      if (workingDays.includes(dayOfWeek)) {
-        workingDaysCount++
-      }
-      currentDate.setDate(currentDate.getDate() + 1)
-    }
-    
-    return workingDaysCount
   }
 
   const handleAddSubtask = () => {
@@ -183,21 +148,8 @@ export default function TaskDetailsModal({ task, subject, onClose, onToggleSubta
                 )}
                 {task.due && (
                   <p className="text-xs sm:text-sm text-gray-600 dark:text-[var(--dm-text-muted)] mt-1">
-                    📅 Vence: {formatDate(task.due)}
-                    {(() => {
-                      const daysRemaining = calculateDaysRemaining(task.due)
-                      const workingDaysRemaining = calculateWorkingDaysRemaining(task.due)
-                      if (daysRemaining !== null) {
-                        if (daysRemaining > 0) {
-                          return ` (${daysRemaining} días restantes, ${workingDaysRemaining} días de trabajo)`
-                        } else if (daysRemaining === 0) {
-                          return ` (¡Vence hoy!)`
-                        } else {
-                          return ` (${Math.abs(daysRemaining)} días de retraso)`
-                        }
-                      }
-                      return ''
-                    })()}
+                    📅 Vence: {formatDueDate(task.due)}
+                    {` (${dueRemainingSummary(task, stats)})`}
                   </p>
                 )}
               </div>
@@ -250,8 +202,9 @@ export default function TaskDetailsModal({ task, subject, onClose, onToggleSubta
                     <p className="text-lg sm:text-xl font-bold text-gray-900 dark:text-[var(--dm-text)]">{remaining}</p>
                   </div>
                   <div className="bg-white dark:bg-[var(--dm-surface)] p-2 sm:p-3 rounded shadow-sm">
-                    <p className="text-xs text-gray-600 dark:text-[var(--dm-text-muted)]">Meta hoy</p>
-                    <p className="text-lg sm:text-xl font-bold text-gray-900 dark:text-[var(--dm-text)]">{metaHoy === 0 ? '✅' : metaHoy}</p>
+                    <p className="text-xs text-gray-600 dark:text-[var(--dm-text-muted)]">Meta hoy{isRestDay && <span className="ml-1 text-[10px] text-gray-400 dark:text-[var(--dm-text-muted)]">Descanso · opcional</span>}</p>
+                    <p className="text-lg sm:text-xl font-bold text-gray-900 dark:text-[var(--dm-text)]">{metaHoyRestante === 0 ? '✅' : metaHoyRestante}</p>
+                    <p className="text-[10px] text-gray-400 dark:text-[var(--dm-text-muted)]">cuota: {stats.baseDiaria || 0}/día</p>
                   </div>
                   <div className="bg-white dark:bg-[var(--dm-surface)] p-2 sm:p-3 rounded shadow-sm">
                     <p className="text-xs text-gray-600 dark:text-[var(--dm-text-muted)]">Recomendado</p>

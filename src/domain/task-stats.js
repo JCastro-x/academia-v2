@@ -114,11 +114,14 @@ export function truncateToDate(timestamp) {
  * 
  * Example: Monday -> JS returns 1, Academia v2 expects 1 (no change)
  *          Sunday -> JS returns 0, Academia v2 expects 7 (conversion needed)
- * 
+ *
+ * This is the ONLY place where JS getDay() values are converted to the
+ * Academia v2 work_days convention (1=Monday...7=Sunday). All other code
+ * must use this function (or work directly with work_days values).
  * @param {number} jsDay - Day from Date.getDay() (0-6)
  * @returns {number} Day in Academia v2 convention (1-7)
  */
-function jsDayToAcademiaDay(jsDay) {
+export function jsDayToAcademiaDay(jsDay) {
   return jsDay === 0 ? 7 : jsDay
 }
 
@@ -148,33 +151,6 @@ export function countWorkDays(startStr, endStr, workDays) {
   return Math.max(1, count)
 }
 
-/**
- * Count work days between two dates, EXCLUDING the end date.
- * Used for workDaysRemaining to exclude the due date from available work days.
- * @param {string} startStr - Start date in YYYY-MM-DD format
- * @param {string} endStr - End date in YYYY-MM-DD format (will be excluded from count)
- * @param {number[]} workDays - Array of work days in Academia v2 convention (1=Monday...7=Sunday)
- * @returns {number} Count of work days (minimum 1)
- */
-export function countWorkDaysExcludingEnd(startStr, endStr, workDays) {
-  const start = parseDate(startStr)
-  const end = parseDate(endStr)
-  if (!start || !end || !workDays || workDays.length === 0) return 0
-  
-  let count = 0
-  const current = new Date(start)
-  
-  while (current < end) {
-    const academiaDay = jsDayToAcademiaDay(current.getDay())
-    if (workDays.includes(academiaDay)) {
-      count++
-    }
-    current.setDate(current.getDate() + 1)
-  }
-  
-  return Math.max(1, count)
-}
-
 // ============================================================
 // BASE TIME STATISTICS
 // ============================================================
@@ -183,12 +159,13 @@ export function countWorkDaysExcludingEnd(startStr, endStr, workDays) {
  * Calculate base time statistics for a task.
  * @param {string} startStr - Start date in YYYY-MM-DD format (created_at truncated)
  * @param {string} endStr - End date in YYYY-MM-DD format (due truncated)
+ * @param {string} [todayOverride] - Optional YYYY-MM-DD to use as "today" (testing)
  * @returns {Object} Time statistics including daysTotal, timePercent, notStarted, isOverdue, etc.
  */
-export function baseTimeStats(startStr, endStr) {
+export function baseTimeStats(startStr, endStr, todayOverride) {
   const start = parseDate(startStr)
   const end = parseDate(endStr)
-  const today = parseDate(todayStr())
+  const today = parseDate(todayOverride || todayStr())
   
   if (!start || !end) {
     return {
@@ -256,9 +233,10 @@ export function statusFromProgress(stats) {
 /**
  * Calculate statistics for a task of type 'cantidad' (quantity-based).
  * @param {Object} task - Task object with tipo='cantidad', total_units, work_days, log, created_at, due
+ * @param {string} [todayOverride] - Optional YYYY-MM-DD to use as "today" (testing)
  * @returns {Object} Comprehensive statistics for cantidad tasks
  */
-export function computeCantidadStats(task) {
+export function computeCantidadStats(task, todayOverride) {
   // Handle null/undefined values defensively
   const logDates = Object.keys(task.log || {}).filter((date) => parseDate(date))
   const earliestLogDate = logDates.sort()[0]
@@ -267,9 +245,10 @@ export function computeCantidadStats(task) {
     ? truncateToDate(task.start_date || task.startDate)
     : task.created_at
       ? truncateToDate(task.created_at)
-      : earliestLogDate || todayStr()
-  const endStr = task.due ? truncateToDate(task.due) : todayStr()
-  const bt = baseTimeStats(startStr, endStr)
+      : earliestLogDate || (todayOverride || todayStr())
+  const endStr = task.due ? truncateToDate(task.due) : (todayOverride || todayStr())
+  const tKey = todayOverride || todayStr()
+  const bt = baseTimeStats(startStr, endStr, tKey)
   
   const log = task.log || {}
   const totalUnits = Number(task.total_units) || 0
@@ -300,6 +279,8 @@ export function computeCantidadStats(task) {
       ritmoOriginal: 0,
       diasDeAtraso: 0,
       exigencia: 1,
+      isTodayWorkDay: true,
+      daysLeftCalendar: diffDays(tKey, endStr),
       unitLabel: 'unidades',
       progressLabel: '0/0 unidades'
     }
@@ -309,7 +290,6 @@ export function computeCantidadStats(task) {
   const isDone = totalDone >= totalUnits
   const remaining = Math.max(0, totalUnits - totalDone)
   
-  const tKey = todayStr()
   // Ajuste 3: workDaysRemaining cuenta desde HOY inclusive (no desde mañana)
   const doneToday = Number(log[tKey]) || 0
   const doneBeforeToday = totalDone - doneToday
@@ -317,8 +297,15 @@ export function computeCantidadStats(task) {
 
   const workDays = task.work_days && task.work_days.length > 0 ? task.work_days : [1, 2, 3, 4, 5]
   const workDaysTotal = countWorkDays(startStr, endStr, workDays)
-  const workDaysRemaining = countWorkDaysExcludingEnd(tKey, endStr, workDays)
+  // Días hábiles restantes: incluye HOY (si es hábil) y el día de entrega
+  // (si es hábil), porque se puede trabajar hasta la fecha límite.
+  const workDaysRemaining = countWorkDays(tKey, endStr, workDays)
   const workDaysElapsed = countWorkDays(startStr, tKey, workDays)
+  const daysLeftCalendar = diffDays(tKey, endStr)
+
+  // ¿Hoy es un día de trabajo según work_days de la tarea?
+  const todayAcademiaDay = jsDayToAcademiaDay(parseDate(tKey).getDay())
+  const isTodayWorkDay = workDays.includes(todayAcademiaDay)
 
   const metaDiariaOriginal = Math.ceil(totalUnits / Math.max(1, workDaysTotal))
 
@@ -347,15 +334,32 @@ export function computeCantidadStats(task) {
   const recomendadoRestante = Math.max(0, Math.min(recomendado - doneToday, remaining))
   const exigencia = metaDiariaOriginal > 0 ? baseDiaria / metaDiariaOriginal : 1
 
-  // metaHoyRestante: lo que aún falta hacer hoy (base estática menos lo ya hecho)
-  const metaHoyRestante = Math.max(0, baseDiaria - doneToday)
+  // metaHoyRestante: cuota del día menos lo ya avanzado hoy.
+  // - Normal: baseDiaria - doneToday (también en día NO laborable: la meta
+  //   se muestra como "opcional" vía isTodayWorkDay, pero el número es el
+  //   mismo que en un día hábil).
+  // - Vencida: lo pendiente al inicio del día menos lo de hoy (= remaining).
+  // El avance hecho en día de descanso cuenta como adelanto: baja
+  // remaining y se refleja en la cuota recalculada del próximo día hábil.
+  let metaHoyRestante
+  if (isDone) {
+    metaHoyRestante = 0
+  } else if (bt.isOverdue) {
+    metaHoyRestante = Math.min(remaining, Math.max(0, remainingAlIniciarDia - doneToday))
+  } else {
+    metaHoyRestante = Math.min(remaining, Math.max(0, baseDiaria - doneToday))
+  }
 
   // Cálculo de paceReal para la etiqueta (en vivo, sin caché, pero piecewise)
   // metaHoyOriginal = baseDiaria (ritmo necesario al inicio del día)
   // SI doneToday < metaHoyOriginal: usar metaHoyOriginal para etiqueta (no restar 1)
   // SI doneToday >= metaHoyOriginal: usar paceReal = ceil(remaining / (workDaysRemaining - 1))
+  // En día NO laborable no hay cuota que exigir: se evalúa el ritmo hacia
+  // adelante (remaining / días hábiles restantes), sin castigar por hoy.
   let paceReal
-  if (doneToday < baseDiaria) {
+  if (!isDone && !bt.isOverdue && !isTodayWorkDay) {
+    paceReal = Math.ceil(remaining / Math.max(1, workDaysRemaining))
+  } else if (doneToday < baseDiaria) {
     // Todavía no completé la cuota de hoy → usar metaHoyOriginal (no restar 1)
     paceReal = baseDiaria
   } else {
@@ -404,8 +408,13 @@ export function computeCantidadStats(task) {
     paceReal // Nuevo: ritmo real para etiqueta (en vivo)
   }
 
-  const status = statusFromProgress(statsForStatus)
-  
+  let status = statusFromProgress(statsForStatus)
+  // En día de descanso el badge no puede ser "Crítico": se limita a "Atención".
+  // paceReal sigue reportando el ritmo real hacia el vencimiento.
+  if (!isDone && !bt.isOverdue && !bt.notStarted && !isTodayWorkDay && status === 'critical') {
+    status = 'onattention'
+  }
+
   return {
     type: 'cantidad',
     status,
@@ -431,6 +440,8 @@ export function computeCantidadStats(task) {
     ritmoOriginal,
     diasDeAtraso,
     exigencia,
+    isTodayWorkDay,
+    daysLeftCalendar,
     paceReal, // Nuevo: ritmo real para etiqueta (en vivo)
     unitLabel: 'unidades',
     progressLabel: `${totalDone}/${totalUnits} unidades`
@@ -446,15 +457,16 @@ export function computeCantidadStats(task) {
  * @param {Object} task - Task object with tipo='checklist', subtasks, work_days, created_at, due
  * @returns {Object} Comprehensive statistics for checklist tasks
  */
-export function computeChecklistStats(task) {
+export function computeChecklistStats(task, todayOverride) {
+  const tKey = todayOverride || todayStr()
   // Ajuste 1: Usar start_date o startDate si existe, fallback a created_at
   const startStr = task.start_date || task.startDate
     ? truncateToDate(task.start_date || task.startDate)
     : task.created_at
       ? truncateToDate(task.created_at)
-      : todayStr()
-  const endStr = task.due ? truncateToDate(task.due) : todayStr()
-  const bt = baseTimeStats(startStr, endStr)
+      : tKey
+  const endStr = task.due ? truncateToDate(task.due) : tKey
+  const bt = baseTimeStats(startStr, endStr, tKey)
   
   const subtasks = task.subtasks || []
   const totalSub = subtasks.length
@@ -465,8 +477,14 @@ export function computeChecklistStats(task) {
   
   const workDays = task.work_days && task.work_days.length > 0 ? task.work_days : [1, 2, 3, 4, 5]
   const workDaysTotal = countWorkDays(startStr, endStr, workDays)
-  const workDaysRemaining = countWorkDaysExcludingEnd(todayStr(), endStr, workDays)
-  const workDaysElapsed = workDaysTotal - workDaysRemaining
+  // Días hábiles restantes: incluye HOY (si es hábil) y el día de entrega
+  // (si es hábil), porque se puede trabajar hasta la fecha límite.
+  const workDaysRemaining = countWorkDays(tKey, endStr, workDays)
+  const workDaysElapsed = countWorkDays(startStr, tKey, workDays)
+  const daysLeftCalendar = diffDays(tKey, endStr)
+
+  const todayAcademiaDay = jsDayToAcademiaDay(parseDate(tKey).getDay())
+  const isTodayWorkDay = workDays.includes(todayAcademiaDay)
 
   const necesitasHoy = isDone ? 0 : Math.ceil(remaining / Math.max(1, workDaysRemaining))
   const metaHoy = necesitasHoy // For checklist, metaHoy = necesitasHoy
@@ -488,10 +506,16 @@ export function computeChecklistStats(task) {
   const diasDeAtraso = ritmoOriginal > 0 ? diferencia / ritmoOriginal : 0
 
   // Cálculo de paceReal para la etiqueta (en vivo, sin caché)
-  const diasRestantesFuturos = Math.max(0, workDaysRemaining - 1)
-  const paceReal = diasRestantesFuturos > 0
-    ? Math.ceil(remaining / diasRestantesFuturos)
-    : (isDone ? 0 : remaining)
+  // En día NO laborable no hay cuota que exigir: se evalúa el ritmo hacia
+  // adelante (remaining / días hábiles restantes), sin castigar por hoy.
+  const paceReal = (!isDone && !bt.isOverdue && !isTodayWorkDay)
+    ? Math.ceil(remaining / Math.max(1, workDaysRemaining))
+    : (() => {
+        const diasRestantesFuturos = Math.max(0, workDaysRemaining - 1)
+        return diasRestantesFuturos > 0
+          ? Math.ceil(remaining / diasRestantesFuturos)
+          : (isDone ? 0 : remaining)
+      })()
 
   const statsForStatus = {
     isDone,
@@ -510,8 +534,12 @@ export function computeChecklistStats(task) {
     metaHoy,
     paceReal // Nuevo: ritmo real para etiqueta (en vivo)
   }
-  const status = statusFromProgress(statsForStatus)
-  
+  let status = statusFromProgress(statsForStatus)
+  // En día de descanso el badge no puede ser "Crítico": se limita a "Atención".
+  if (!isDone && !bt.isOverdue && !bt.notStarted && !isTodayWorkDay && status === 'critical') {
+    status = 'onattention'
+  }
+
   return {
     type: 'checklist',
     status,
@@ -532,6 +560,8 @@ export function computeChecklistStats(task) {
     ritmoNecesario,
     ritmoOriginal,
     diasDeAtraso,
+    isTodayWorkDay,
+    daysLeftCalendar,
     progressLabel: `${doneSub}/${totalSub} subtareas`
   }
 }
@@ -543,13 +573,14 @@ export function computeChecklistStats(task) {
 /**
  * Get task statistics based on task type.
  * @param {Object} task - Task object with tipo field ('cantidad' or 'checklist')
+ * @param {string} [todayOverride] - Optional YYYY-MM-DD to use as "today" (testing)
  * @returns {Object} Task statistics
  */
-export function getTaskStats(task) {
+export function getTaskStats(task, todayOverride) {
   if (task.tipo === 'cantidad') {
-    return computeCantidadStats(task)
+    return computeCantidadStats(task, todayOverride)
   }
-  return computeChecklistStats(task)
+  return computeChecklistStats(task, todayOverride)
 }
 
 // ============================================================
@@ -609,6 +640,37 @@ export function getDueRemainingLabel(task, stats = {}) {
 
   const daysRemaining = Math.max(0, dayDiff)
   return `Faltan ${daysRemaining} ${pluralDias(daysRemaining)}`
+}
+
+/**
+ * Unified due-date summary used by BOTH the task card and the detail modal,
+ * so both surfaces always show the same numbers. Combines calendar days
+ * (stats.daysLeftCalendar) and remaining work days (stats.daysRemainingDisplay,
+ * which counts work days from today through the due date, inclusive).
+ * @param {Object} task - Task object
+ * @param {Object} stats - Task statistics from getTaskStats
+ * @returns {string} Human-readable summary, e.g. "Faltan 7 días · 5 días hábiles"
+ */
+export function dueRemainingSummary(task, stats = {}) {
+  if (!task) return daysRemainingLabel(stats)
+
+  if (stats.isDone) return 'Completada'
+  if (stats.notStarted) return 'Aún no inicia'
+  if (stats.isOverdue) return 'Venció'
+
+  const dueValue = task.due || null
+  if (!dueValue) return daysRemainingLabel(stats)
+
+  const cal = typeof stats.daysLeftCalendar === 'number' ? stats.daysLeftCalendar : null
+  if (cal === null) return daysRemainingLabel(stats)
+
+  if (cal === 0) return 'Vence hoy'
+  if (cal === 1) return 'Vence mañana'
+
+  const calLabel = `Faltan ${cal} ${pluralDias(cal)}`
+  const hab = Math.max(0, stats.daysRemainingDisplay ?? 0)
+  if (hab <= 0) return calLabel
+  return `${calLabel} · ${hab} ${hab === 1 ? 'día hábil' : 'días hábiles'}`
 }
 
 /**

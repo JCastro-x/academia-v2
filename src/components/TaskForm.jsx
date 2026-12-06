@@ -23,7 +23,7 @@ export default function TaskForm({ semesterId, subjects, initialData, onSubmit, 
     titulo: initialData?.titulo || '',
     prioridad: initialData?.prioridad || 'media',
     subject_id: initialData?.subject_id || '',
-    due: initialData?.due ? initialData.due.slice(0, 16) : '',
+    due: initialData?.due ? initialData.due.slice(0, 10) : '',
     reminder_at: utcIsoToLocal(initialData?.reminder_at),
     tipo: initialData?.tipo || 'cantidad',
     total_units: initialData?.total_units || '',
@@ -39,10 +39,9 @@ export default function TaskForm({ semesterId, subjects, initialData, onSubmit, 
 
   if (!dueOptionsRef.current) {
     dueOptionsRef.current = {
-      enableTime: true,
-      dateFormat: 'Y-m-d H:i',
+      dateFormat: 'Y-m-d',
       altInput: true,
-      altFormat: 'd/m/Y H:i',
+      altFormat: 'd/m/Y',
       appendTo: document.body,
       closeOnSelect: false,
       defaultDate: formData.due || 'today',
@@ -184,7 +183,7 @@ export default function TaskForm({ semesterId, subjects, initialData, onSubmit, 
             onChange={(dates) => {
               const selectedDate = dates[0]
               const dateStr = selectedDate
-                ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}T${String(selectedDate.getHours()).padStart(2, '0')}:${String(selectedDate.getMinutes()).padStart(2, '0')}`
+                ? `${selectedDate.getFullYear()}-${String(selectedDate.getMonth() + 1).padStart(2, '0')}-${String(selectedDate.getDate()).padStart(2, '0')}`
                 : ''
               setFormData(prev => ({ ...prev, due: dateStr }))
             }}
