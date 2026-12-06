@@ -78,17 +78,17 @@ export default function ScheduleTable() {
     const today = parseDate(todayStr())
 
     const weekTasks = tasks?.filter(task => {
-      if (!task.due || task.subject_id !== subjectId || task.done) return false
+      if (!task.due || task.subject_id !== subjectId || (task.done && !week.isPast)) return false
       const taskDate = parseDate(task.due)
       const taskDateStr = formatDate(taskDate)
-      return taskDateStr >= weekStartStr && taskDateStr <= weekEndStr && taskDate >= today
+      return taskDateStr >= weekStartStr && taskDateStr <= weekEndStr && (week.isPast || taskDate >= today)
     }) || []
 
     const weekEvents = events?.filter(event => {
       if (!event.start_at || event.subject_id !== subjectId) return false
       const eventDate = parseDate(event.start_at)
       const eventDateStr = formatDate(eventDate)
-      return eventDateStr >= weekStartStr && eventDateStr <= weekEndStr && eventDate >= today
+      return eventDateStr >= weekStartStr && eventDateStr <= weekEndStr && (week.isPast || eventDate >= today)
     }) || []
 
     const notes = scheduleNotes?.filter(note => note.week_number === week.number && note.subject_id === subjectId) || []
@@ -154,7 +154,7 @@ export default function ScheduleTable() {
                   const items = getItemsForWeekAndSubject(week, subject.id)
                   return items.length > 0
                 })
-                return hasItems
+                return week.isPast || hasItems
               }).map(week => (
                 <tr
                   key={week.number}
