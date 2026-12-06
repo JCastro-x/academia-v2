@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { motion } from 'framer-motion'
 import DayCell from './DayCell.jsx'
-import { isToday, getDayOfWeek, getTodayDate } from '../../../lib/date-utils.js'
+import { isToday, getDayOfWeek, getTodayDate, parseLocalDate, toLocalDateString } from '../../../lib/date-utils.js'
 import { calculateStreak, calculateWeeklyPercent } from '../stats.js'
 import { getProgramacionVigente } from '../api.js'
 import { GRID_TEMPLATE } from './DaysHeader.jsx'
@@ -36,15 +36,15 @@ export default function HabitRow({ habit, days, programaciones, logs, pauseDays,
     const today = getTodayDate()
     const dayOfWeek = getDayOfWeek(today)
     const monday = getTodayDate().slice(0, 10)
-    const weekStart = new Date(monday)
+    const weekStart = parseLocalDate(monday)
     weekStart.setDate(weekStart.getDate() - (dayOfWeek - 1))
-    const weekStartDate = weekStart.toISOString().slice(0, 10)
+    const weekStartDate = toLocalDateString(weekStart)
     
     let cumplidos = 0
     for (let i = 0; i < 7; i++) {
-      const fecha = new Date(weekStartDate)
+      const fecha = parseLocalDate(weekStartDate)
       fecha.setDate(fecha.getDate() + i)
-      const fechaStr = fecha.toISOString().slice(0, 10)
+      const fechaStr = toLocalDateString(fecha)
       const log = logs.find(l => l.habit_id === habit.id && l.fecha === fechaStr)
       if (log?.estado === 'cumplido') cumplidos++
     }
