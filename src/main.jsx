@@ -3,7 +3,7 @@ import ReactDOM from 'react-dom/client'
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query'
 import { BrowserRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom'
 import { queryClient } from './lib/queryClient.js'
-import { getSession, onAuthStateChange, getStoredSessionUser, ensurePushSubscriptionForCurrentUser } from './lib/supabase.js'
+import { getSession, onAuthStateChange, getStoredSessionUser, ensurePushSubscriptionForCurrentUser, clearGuestArtifactsIfNeeded } from './lib/supabase.js'
 import { getSemesters, createSemester, semestersQueryKeys } from './features/semesters/api.js'
 import AppLayout from './layouts/AppLayout.jsx'
 import Auth from './pages/Auth.jsx'
@@ -227,11 +227,17 @@ function ProtectedRoute({ children }) {
 
   React.useEffect(() => {
     const isGuestMode = localStorage.getItem('academia-guest-mode') === 'true'
-    
-    if (isGuestMode) {
+
+    if (isGuestMode && !getStoredSessionUser()) {
       setUser({ id: 'guest', email: 'guest@academia.local' })
       setLoading(false)
       return
+    }
+
+    // Flag de invitado viejo junto a una sesión real: limpiar artefactos guest
+    // (flag + cache persistido) y continuar como usuario autenticado.
+    if (isGuestMode) {
+      clearGuestArtifactsIfNeeded()
     }
 
     const debugInfo = {

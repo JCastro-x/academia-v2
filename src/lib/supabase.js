@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { queryClient } from './queryClient.js'
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL
 const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY
@@ -43,6 +44,22 @@ export const getStoredSessionUser = () => {
     console.warn('Error reading cached session:', error)
     return null
   }
+}
+
+export const GUEST_MODE_STORAGE_KEY = 'academia-guest-mode'
+export const QUERY_CACHE_STORAGE_KEY = 'academia-query-cache'
+
+// Limpia los artefactos de modo invitado cuando un usuario real inicia sesión.
+// Solo actúa si el flag de invitado está activo, así que es un no-op para
+// usuarios que nunca usaron el modo invitado. Los datos guest-* en
+// localStorage (guest-semesters, guest-tasks, etc.) NO se borran.
+export const clearGuestArtifactsIfNeeded = () => {
+  if (typeof window === 'undefined') return
+  if (localStorage.getItem(GUEST_MODE_STORAGE_KEY) !== 'true') return
+
+  localStorage.removeItem(GUEST_MODE_STORAGE_KEY)
+  localStorage.removeItem(QUERY_CACHE_STORAGE_KEY)
+  queryClient.clear()
 }
 
 export const getAuthRedirectUrl = () => {
@@ -108,6 +125,7 @@ export const signInLocalDev = async () => {
 
   if (error) throw error
   persistSessionSnapshot(data.session)
+  clearGuestArtifactsIfNeeded()
   return data
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { supabase } from '../lib/supabase.js'
+import { supabase, clearGuestArtifactsIfNeeded } from '../lib/supabase.js'
 import { getSemesters } from '../features/semesters/api.js'
 
 export default function AuthCallback() {
@@ -23,6 +23,10 @@ export default function AuthCallback() {
         if (error) throw error
 
         const activeSession = sessionOverride ?? session
+
+        if (activeSession?.user) {
+          clearGuestArtifactsIfNeeded()
+        }
 
         if (!activeSession?.user) {
           if (retryCount < 5) {
