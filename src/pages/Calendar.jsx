@@ -322,7 +322,7 @@ export default function Calendar() {
               )
               if (isPendingDelete) return null
               
-              const itemDate = new Date(item.type === 'event' ? item.start_at : item.due)
+              const itemDate = item.type === 'event' ? new Date(item.start_at) : parseLocalDate(item.due)
               const formattedDate = itemDate.toLocaleDateString('es-ES', {
                 day: 'numeric',
                 month: 'short',

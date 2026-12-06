@@ -8,6 +8,7 @@ import { useFutureEvents } from '../features/events/hooks.js'
 import { useUIStore } from '../stores/ui.store.js'
 import { playSound } from '../lib/sound.js'
 import { getTaskStats, todayStr, diffDays } from '../domain/task-stats.js'
+import { parseLocalDate } from '../lib/date-utils.js'
 import TaskCard from '../components/TaskCard.jsx'
 import TaskDetailsModal from '../components/TaskDetailsModal.jsx'
 import SubjectForm from '../components/SubjectForm.jsx'
@@ -69,14 +70,14 @@ export default function Overview() {
     thisWeekTasks.sort((a, b) => {
       if (!a.due) return 1
       if (!b.due) return -1
-      return new Date(a.due) - new Date(b.due)
+      return parseLocalDate(a.due) - parseLocalDate(b.due)
     })
 
     // Sort "later" tasks by due date ascending
     laterTasks.sort((a, b) => {
       if (!a.due) return 1
       if (!b.due) return -1
-      return new Date(a.due) - new Date(b.due)
+      return parseLocalDate(a.due) - parseLocalDate(b.due)
     })
 
     return { thisWeek: thisWeekTasks, later: laterTasks }
