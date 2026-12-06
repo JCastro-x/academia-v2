@@ -10,7 +10,13 @@ const event = {
   semester_id: 'semester-1',
   nombre: 'Parcial de prueba',
   tipo: 'parcial',
-  start_at: new Date().toISOString(),
+  // Último día del mes actual a las 23:59: Calendar filtra eventos pasados
+  // (eventDate < now) y solo muestra el mes en curso. Solo falla si el test
+  // corre en el último minuto del último día del mes.
+  start_at: (() => {
+    const now = new Date()
+    return new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 0).toISOString()
+  })(),
   end_at: null,
   descripcion: 'Descripción del evento',
 }
