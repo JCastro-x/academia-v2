@@ -25,6 +25,7 @@ import Profile from './pages/Profile.jsx'
 import Exam from './pages/Exam.jsx'
 import Topics from './pages/Topics.jsx'
 import { startServiceWorkerUpdateCoordinator } from './lib/serviceWorkerUpdate.js'
+import { getTodayDate, addDays } from './lib/date-utils.js'
 // NOTA: El scheduler local de notificaciones (src/lib/notificationScheduler.js) está DESACTIVADO
 // a propósito. Fue reemplazado por el cron server-side de Supabase (Push Notifications) que
 // cubre la misma funcionalidad: resumen matutino/nocturno, recordatorios de 1 día y 3 horas
@@ -85,8 +86,8 @@ function SessionRedirect() {
                   // Auto-create a test semester for dev
                   const testSemester = {
                     nombre: 'Dev Test Semester',
-                    start_date: new Date().toISOString().split('T')[0],
-                    end_date: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+                    start_date: getTodayDate(),
+                    end_date: addDays(getTodayDate(), 90),
                   }
                   try {
                     const result = await createSemester(testSemester)
@@ -143,8 +144,8 @@ function SessionRedirect() {
                   // Auto-create a test semester for dev
                   const testSemester = {
                     nombre: 'Dev Test Semester',
-                    start_date: new Date().toISOString().split('T')[0],
-                    end_date: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+                    start_date: getTodayDate(),
+                    end_date: addDays(getTodayDate(), 90),
                   }
                   try {
                     const result = await createSemester(testSemester)

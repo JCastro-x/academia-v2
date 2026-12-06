@@ -6,6 +6,7 @@ import { useTasks } from '../features/tasks/hooks.js'
 import { useSubjects } from '../features/subjects/hooks.js'
 import { useUIStore } from '../stores/ui.store.js'
 import { playSound } from '../lib/sound.js'
+import { parseLocalDate } from '../lib/date-utils.js'
 import ModalWrapper from '../components/ModalWrapper.jsx'
 
 export default function Calendar() {
@@ -89,7 +90,7 @@ export default function Calendar() {
     if (!tasks) return []
     return tasks.filter(task => {
       if (!task.due) return false
-      const taskDate = new Date(task.due)
+      const taskDate = parseLocalDate(task.due)
       return taskDate.getDate() === day && 
              taskDate.getMonth() === month && 
              taskDate.getFullYear() === year
@@ -114,7 +115,7 @@ export default function Calendar() {
     if (tasks) {
       tasks.forEach(task => {
         if (task.due) {
-          const taskDate = new Date(task.due)
+          const taskDate = parseLocalDate(task.due)
           if (taskDate.getMonth() === month && taskDate.getFullYear() === year) {
             items.push({ ...task, type: 'task' })
           }
@@ -123,8 +124,8 @@ export default function Calendar() {
     }
     
     return items.sort((a, b) => {
-      const dateA = new Date(a.type === 'event' ? a.start_at : a.due)
-      const dateB = new Date(b.type === 'event' ? b.start_at : b.due)
+      const dateA = a.type === 'event' ? new Date(a.start_at) : parseLocalDate(a.due)
+      const dateB = b.type === 'event' ? new Date(b.start_at) : parseLocalDate(b.due)
       return dateA - dateB
     })
   }

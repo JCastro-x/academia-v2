@@ -7,6 +7,7 @@ import { countItemsByZone } from '../features/grades/api.js'
 import { calculateSubjectStats } from '../domain/grades-calc.js'
 import { useUIStore } from '../stores/ui.store.js'
 import { playSound } from '../lib/sound.js'
+import { parseLocalDate } from '../lib/date-utils.js'
 import ZoneCard from '../features/grades/components/ZoneCard.jsx'
 import ItemForm from '../features/grades/components/ItemForm.jsx'
 import ZoneForm from '../features/grades/components/ZoneForm.jsx'
@@ -443,7 +444,7 @@ export default function Grades() {
                                       )}
                                       {topic.fecha_examen && (
                                         <span className="bg-orange-100 text-orange-800 px-2 py-1 rounded dark:bg-[color-mix(in_srgb,orange_14%,transparent)] dark:text-[var(--dm-text)]">
-                                          Examen: {new Date(topic.fecha_examen).toLocaleDateString('es-ES')}
+                                          Examen: {parseLocalDate(topic.fecha_examen).toLocaleDateString('es-ES')}
                                         </span>
                                       )}
                                       {topic.visto && (

@@ -1,4 +1,5 @@
 // Spaced review logic for topics
+import { parseLocalDate } from './date-utils.js'
 
 export function calculateStudyDays(periodDate) {
   if (!periodDate) return 0
@@ -6,7 +7,7 @@ export function calculateStudyDays(periodDate) {
   const today = new Date()
   today.setHours(0, 0, 0, 0)
   
-  const examDate = new Date(periodDate)
+  const examDate = parseLocalDate(periodDate)
   examDate.setHours(0, 0, 0, 0)
   
   const diffTime = examDate - today
