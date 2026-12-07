@@ -17,6 +17,8 @@ export default function Calendar() {
   const [currentDate, setCurrentDate] = useState(new Date())
   const [selectedDate, setSelectedDate] = useState(null)
   const [editingEvent, setEditingEvent] = useState(null)
+  const [eventFormTipo, setEventFormTipo] = useState('otro')
+  const [eventFormSubjectId, setEventFormSubjectId] = useState('')
   const highlightEventId = searchParams.get('event')
   
   const year = currentDate.getFullYear()
@@ -37,6 +39,13 @@ export default function Calendar() {
       navigate(location.pathname, { replace: true })
     }
   }, [location.pathname, location.state, navigate, openModal])
+
+  useEffect(() => {
+    if (isModalOpen && modalContent === 'event') {
+      setEventFormTipo(editingEvent?.tipo || 'otro')
+      setEventFormSubjectId(editingEvent?.subject_id || '')
+    }
+  }, [isModalOpen, modalContent, editingEvent])
 
   const monthNames = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
   const dayNames = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb']
@@ -444,6 +453,7 @@ export default function Calendar() {
               <select
                 name="subject_id"
                 defaultValue={editingEvent?.subject_id || ''}
+                onChange={(e) => setEventFormSubjectId(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-[var(--dm-bg)] dark:border-[var(--dm-border)] dark:text-[var(--dm-text)]"
               >
                 <option value="">Sin materia</option>
@@ -462,6 +472,7 @@ export default function Calendar() {
               <select
                 name="tipo"
                 defaultValue={editingEvent?.tipo || 'otro'}
+                onChange={(e) => setEventFormTipo(e.target.value)}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 dark:bg-[var(--dm-bg)] dark:border-[var(--dm-border)] dark:text-[var(--dm-text)]"
               >
                 <option value="parcial">Parcial</option>
@@ -471,6 +482,12 @@ export default function Calendar() {
               </select>
             </div>
           </div>
+
+          {eventFormTipo === 'parcial' && !eventFormSubjectId && (
+            <p className="text-sm text-amber-600 dark:text-amber-400">
+              Este parcial no tiene materia: no se creará un periodo de evaluación en Temas.
+            </p>
+          )}
 
           <div className="grid grid-cols-2 gap-3">
             <div>

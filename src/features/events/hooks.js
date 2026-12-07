@@ -10,6 +10,11 @@ import {
   deleteEvent,
   eventsQueryKeys,
 } from './api.js'
+import {
+  ensureEvaluationPeriodForEvent,
+  evaluationPeriodsQueryKeys,
+} from '../evaluation-periods/api.js'
+import { toLocalDateString } from '../../lib/date-utils.js'
 
 export function useEvents(semesterId) {
   return useQuery({
@@ -51,14 +56,36 @@ export function useEvent(id) {
   })
 }
 
+// Si el evento es un parcial con materia, crea o vincula el periodo de
+// evaluación correspondiente y refresca las queries del desplegable.
+async function syncEvaluationPeriodForEvent(queryClient, data) {
+  if (data.tipo !== 'parcial' || !data.subject_id) return
+  try {
+    const fecha = data.start_at ? toLocalDateString(new Date(data.start_at)) : null
+    const period = await ensureEvaluationPeriodForEvent({
+      subject_id: data.subject_id,
+      nombre: data.nombre,
+      fecha,
+    })
+    if (period) {
+      queryClient.invalidateQueries({
+        queryKey: evaluationPeriodsQueryKeys.bySubject(data.subject_id),
+      })
+    }
+  } catch (error) {
+    console.warn('No se pudo sincronizar el periodo de evaluación', error)
+  }
+}
+
 export function useCreateEvent() {
   const queryClient = useQueryClient()
 
   return useMutation({
     mutationFn: createEvent,
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       queryClient.invalidateQueries({ queryKey: eventsQueryKeys.bySemester(data.semester_id) })
       queryClient.invalidateQueries({ queryKey: eventsQueryKeys.all })
+      await syncEvaluationPeriodForEvent(queryClient, data)
     },
   })
 }
@@ -68,10 +95,11 @@ export function useUpdateEvent() {
 
   return useMutation({
     mutationFn: ({ id, updates }) => updateEvent(id, updates),
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       queryClient.invalidateQueries({ queryKey: eventsQueryKeys.byId(data.id) })
       queryClient.invalidateQueries({ queryKey: eventsQueryKeys.bySemester(data.semester_id) })
       queryClient.invalidateQueries({ queryKey: eventsQueryKeys.all })
+      await syncEvaluationPeriodForEvent(queryClient, data)
     },
   })
 }
