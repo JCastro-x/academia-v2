@@ -44,6 +44,26 @@ export async function createEvaluationPeriod(period) {
   return data
 }
 
+// Crea o reutiliza un periodo de evaluación a partir de un evento "parcial".
+// Dedup por (subject_id, nombre) sin distinguir mayúsculas/minúsculas.
+// Devuelve el periodo existente o el recién creado; null si falta materia o nombre.
+export async function ensureEvaluationPeriodForEvent({ subject_id, nombre, fecha }) {
+  if (!subject_id || !nombre?.trim()) return null
+
+  const periods = await getEvaluationPeriodsBySubject(subject_id)
+  const key = nombre.trim().toLowerCase()
+  const existing = periods.find(
+    (p) => (p.nombre || '').trim().toLowerCase() === key
+  )
+  if (existing) return existing
+
+  return createEvaluationPeriod({
+    subject_id,
+    nombre: nombre.trim(),
+    fecha: fecha || null,
+  })
+}
+
 export async function updateEvaluationPeriod(id, updates) {
   const { data, error } = await supabase
     .from('evaluation_periods')
