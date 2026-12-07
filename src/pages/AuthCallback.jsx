@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase, clearGuestArtifactsIfNeeded } from '../lib/supabase.js'
 import { getSemesters } from '../features/semesters/api.js'
+import { pickPreferredSemester } from '../lib/preferred-semester.js'
 
 export default function AuthCallback() {
   const navigate = useNavigate()
@@ -49,8 +50,8 @@ export default function AuthCallback() {
         setLoading(false)
 
         if (semesters && semesters.length > 0) {
-          const activeSemester = semesters.find((s) => s.activo) || semesters[0]
-          navigate(`/s/${activeSemester.id}`, { replace: true })
+          const preferredSemester = pickPreferredSemester(semesters)
+          navigate(`/s/${preferredSemester.id}`, { replace: true })
         } else {
           navigate('/create-first-semester', { replace: true })
         }

@@ -3,6 +3,7 @@ import { Outlet, useParams, Link, useLocation, useNavigate } from 'react-router-
 import { useUIStore } from '../stores/ui.store.js'
 import { useProfile, useProfileRealtimeSync } from '../features/profile/hooks.js'
 import { useSemesters } from '../features/semesters/hooks.js'
+import { pickPreferredSemester } from '../lib/preferred-semester.js'
 import { playSound, unlockAudio } from '../lib/sound.js'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import ImportModal from '../components/ImportModal.jsx'
@@ -95,7 +96,7 @@ export default function AppLayout() {
     if (currentSemester) return
 
     if (semesters.length > 0) {
-      const nextSemester = semesters.find((semester) => semester.activo) || semesters[0]
+      const nextSemester = pickPreferredSemester(semesters)
       navigate(`/s/${nextSemester.id}`, { replace: true })
       return
     }

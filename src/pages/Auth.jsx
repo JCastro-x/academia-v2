@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { signInLocalDev, signInWithGoogle, supabase } from '../lib/supabase.js'
 import { getSemesters } from '../features/semesters/api.js'
+import { pickPreferredSemester } from '../lib/preferred-semester.js'
 import { useUIStore } from '../stores/ui.store.js'
 import FirstRunTour from '../components/FirstRunTour.jsx'
 
@@ -69,8 +70,8 @@ export default function Auth() {
         if (session?.user) {
           const semesters = await getSemesters()
           if (semesters && semesters.length > 0) {
-            const activeSemester = semesters.find((s) => s.activo) || semesters[0]
-            navigate(`/s/${activeSemester.id}`, { replace: true })
+            const preferredSemester = pickPreferredSemester(semesters)
+            navigate(`/s/${preferredSemester.id}`, { replace: true })
           } else {
             navigate('/create-first-semester', { replace: true })
           }

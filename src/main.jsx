@@ -26,6 +26,7 @@ import Exam from './pages/Exam.jsx'
 import Topics from './pages/Topics.jsx'
 import { startServiceWorkerUpdateCoordinator } from './lib/serviceWorkerUpdate.js'
 import { getTodayDate, addDays } from './lib/date-utils.js'
+import { LAST_SEMESTER_STORAGE_KEY, getLastSemesterId, pickPreferredSemester } from './lib/preferred-semester.js'
 // NOTA: El scheduler local de notificaciones (src/lib/notificationScheduler.js) está DESACTIVADO
 // a propósito. Fue reemplazado por el cron server-side de Supabase (Push Notifications) que
 // cubre la misma funcionalidad: resumen matutino/nocturno, recordatorios de 1 día y 3 horas
@@ -51,8 +52,8 @@ function SessionRedirect() {
           const cachedSemesters = queryClient.getQueryData(semestersQueryKeys.all)
 
           if (cachedSemesters && cachedSemesters.length > 0) {
-            const activeSemester = cachedSemesters.find((s) => s.activo) || cachedSemesters[0]
-            navigate(`/s/${activeSemester.id}`, { replace: true })
+            const preferredSemester = pickPreferredSemester(cachedSemesters)
+            navigate(`/s/${preferredSemester.id}`, { replace: true })
             
             // Revalidar en background si hay conexión
             if (navigator.onLine) {
@@ -76,8 +77,8 @@ function SessionRedirect() {
               ])
               
               if (semesters && semesters.length > 0) {
-                const activeSemester = semesters.find((s) => s.activo) || semesters[0]
-                navigate(`/s/${activeSemester.id}`, { replace: true })
+                const preferredSemester = pickPreferredSemester(semesters)
+                navigate(`/s/${preferredSemester.id}`, { replace: true })
                 return
               } else {
                 // Skip onboarding in dev mode
@@ -105,13 +106,24 @@ function SessionRedirect() {
               }
             } catch (apiError) {
               console.warn('Failed to fetch semesters with timeout:', apiError)
-              // Sin cache de semesters y sin conexión, ir a create-first-semester
-              navigate('/create-first-semester', { replace: true })
+              // Sin cache y sin poder verificar: volver al último semestre usado
+              // si existe; AppLayout decide si crear el primero al cargar la lista.
+              const lastSemesterId = getLastSemesterId()
+              if (lastSemesterId) {
+                navigate(`/s/${lastSemesterId}`, { replace: true })
+              } else {
+                navigate('/create-first-semester', { replace: true })
+              }
               return
             }
           } else {
-            // Sin conexión y sin cache de semesters
-            navigate('/create-first-semester', { replace: true })
+            // Sin conexión y sin cache de semesters: último usado si existe
+            const lastSemesterId = getLastSemesterId()
+            if (lastSemesterId) {
+              navigate(`/s/${lastSemesterId}`, { replace: true })
+            } else {
+              navigate('/create-first-semester', { replace: true })
+            }
             return
           }
         }
@@ -135,8 +147,8 @@ function SessionRedirect() {
               ])
               
               if (semesters && semesters.length > 0) {
-                const activeSemester = semesters.find((s) => s.activo) || semesters[0]
-                navigate(`/s/${activeSemester.id}`, { replace: true })
+                const preferredSemester = pickPreferredSemester(semesters)
+                navigate(`/s/${preferredSemester.id}`, { replace: true })
               } else {
                 // Skip onboarding in dev mode
                 if (import.meta.env.DEV) {
@@ -433,15 +445,7 @@ startServiceWorkerUpdateCoordinator()
 
 // Último semestre activo conocido — fallback para deep links de push
 // notifications cuando la URL actual no vive bajo /s/:semesterId.
-const LAST_SEMESTER_STORAGE_KEY = 'academia:lastSemesterId'
-
-function getLastSemesterId() {
-  try {
-    return localStorage.getItem(LAST_SEMESTER_STORAGE_KEY)
-  } catch {
-    return null
-  }
-}
+// LAST_SEMESTER_STORAGE_KEY y getLastSemesterId viven en lib/preferred-semester.js
 
 function getLastSemesterIdFromPath() {
   return window.location.pathname.match(/^\/s\/([^/]+)/)?.[1] ?? null
@@ -511,8 +515,8 @@ function ColdStartRedirect() {
     const cachedSemesters = queryClient.getQueryData(semestersQueryKeys.all)
     
     if (cachedSemesters && cachedSemesters.length > 0) {
-      const activeSemester = cachedSemesters.find((s) => s.activo) || cachedSemesters[0]
-      navigate(`/s/${activeSemester.id}${window.location.pathname}${window.location.search}`, { replace: true })
+      const preferredSemester = pickPreferredSemester(cachedSemesters)
+      navigate(`/s/${preferredSemester.id}${window.location.pathname}${window.location.search}`, { replace: true })
       return
     }
 
